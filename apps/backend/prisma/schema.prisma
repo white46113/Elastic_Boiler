@@ -1,0 +1,22 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Product {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @db.VarChar(255)
+  description String?  @db.Text
+  category    String   @db.VarChar(100)
+  brand       String   @db.VarChar(100)
+  price       Decimal  @db.Decimal(10, 2)
+  tags        String[]
+  imageUrl    String?  @db.VarChar(500)
+  createdAt   DateTime @default(now()) @db.Timestamptz
+
+  @@map("products")
+}

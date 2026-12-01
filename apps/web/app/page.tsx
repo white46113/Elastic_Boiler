@@ -1,102 +1,141 @@
-import Image, { type ImageProps } from "next/image";
-import { Button } from "@repo/ui/button";
-import styles from "./page.module.css";
+'use client';
 
-type Props = Omit<ImageProps, "src"> & {
-  srcLight: string;
-  srcDark: string;
-};
+import React, { useState, useEffect, useCallback } from 'react';
+import { SearchBar } from '../components/SearchBar';
+import { ProductList } from '../components/ProductList';
+import { Pagination } from '../components/Pagination';
+import { LoadingState, EmptyState, ErrorState } from '../components/StateViews';
+import { fetchProductSearch } from '../lib/api';
+import { Product, SearchProductsResponse } from '../lib/types';
+import { useDebounce } from '../lib/useDebounce';
+import styles from './search.module.css';
 
-const ThemeImage = (props: Props) => {
-  const { srcLight, srcDark, ...rest } = props;
+export default function SearchPage() {
+  const [searchInput, setSearchInput] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 9; // 3 columns x 3 rows grid
 
-  return (
-    <>
-      <Image {...rest} src={srcLight} className="imgLight" />
-      <Image {...rest} src={srcDark} className="imgDark" />
-    </>
+  const [products, setProducts] = useState<Product[]>([]);
+  const [totalResults, setTotalResults] = useState(0);
+  const [totalPages, setTotalPages] = useState(0);
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Debounce the input for automatic querying (300ms)
+  const debouncedQuery = useDebounce(searchInput, 300);
+
+  const executeSearch = useCallback(
+    async (queryText: string, page: number) => {
+      setIsLoading(true);
+      setError(null);
+
+      try {
+        const response: SearchProductsResponse = await fetchProductSearch({
+          q: queryText,
+          page,
+          limit: pageSize,
+        });
+
+        setProducts(response.products);
+        setTotalResults(response.totalResults);
+        setTotalPages(response.totalPages);
+      } catch (err: any) {
+        setError(err?.message || 'An unexpected error occurred while fetching products.');
+        setProducts([]);
+        setTotalResults(0);
+        setTotalPages(0);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [pageSize],
   );
-};
 
-export default function Home() {
+  // Trigger search when debounced query or page changes
+  useEffect(() => {
+    executeSearch(debouncedQuery, currentPage);
+  }, [debouncedQuery, currentPage, executeSearch]);
+
+  const handleInputChange = (value: string) => {
+    setSearchInput(value);
+    setCurrentPage(1); // Reset to page 1 on new query
+  };
+
+  const handleClear = () => {
+    setSearchInput('');
+    setCurrentPage(1);
+  };
+
+  const handleSubmit = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    executeSearch(searchInput, 1);
+    setCurrentPage(1);
+  };
+
+  const handlePageChange = (newPage: number) => {
+    setCurrentPage(newPage);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
-    <div className={styles.page}>
-      <main className={styles.main}>
-        <ThemeImage
-          className={styles.logo}
-          srcLight="turborepo-dark.svg"
-          srcDark="turborepo-light.svg"
-          alt="Turborepo logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol>
-          <li>
-            Get started by editing <code>apps/web/app/page.tsx</code>
-          </li>
-          <li>Save and see your changes instantly.</li>
-        </ol>
-
-        <div className={styles.ctas}>
-          <a
-            className={styles.primary}
-            href="https://vercel.com/new/clone?demo-description=Learn+to+implement+a+monorepo+with+a+two+Next.js+sites+that+has+installed+three+local+packages.&demo-image=%2F%2Fimages.ctfassets.net%2Fe5382hct74si%2F4K8ZISWAzJ8X1504ca0zmC%2F0b21a1c6246add355e55816278ef54bc%2FBasic.png&demo-title=Monorepo+with+Turborepo&demo-url=https%3A%2F%2Fexamples-basic-web.vercel.sh%2F&from=templates&project-name=Monorepo+with+Turborepo&repository-name=monorepo-turborepo&repository-url=https%3A%2F%2Fgithub.com%2Fvercel%2Fturborepo%2Ftree%2Fmain%2Fexamples%2Fbasic&root-directory=apps%2Fdocs&skippable-integrations=1&teamSlug=vercel&utm_source=create-turbo"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className={styles.logo}
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            href="https://turborepo.dev/docs?utm_source"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={styles.secondary}
-          >
-            Read our docs
-          </a>
+    <main className={styles.pageWrapper}>
+      <header className={styles.header}>
+        <div className={styles.titleRow}>
+          <h1 className={styles.title}>Product Search</h1>
+          <div className={styles.badgeStack}>
+            <span className={styles.techBadge}>Elasticsearch 8</span>
+            <span className={styles.techBadge}>NestJS API</span>
+          </div>
         </div>
-        <Button appName="web" className={styles.secondary}>
-          Open alert
-        </Button>
-      </main>
-      <footer className={styles.footer}>
-        <a
-          href="https://vercel.com/templates?search=turborepo&utm_source=create-next-app&utm_medium=appdir-template&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
+        <p className={styles.subtitle}>
+          Full-text product search across names and descriptions powered by Elasticsearch.
+        </p>
+      </header>
+
+      {/* Search Input & Controls */}
+      <SearchBar
+        query={searchInput}
+        onChange={handleInputChange}
+        onSubmit={handleSubmit}
+        onClear={handleClear}
+        isLoading={isLoading}
+      />
+
+      {/* Status Bar */}
+      <div className={styles.statusBar}>
+        <span>
+          {isLoading
+            ? 'Searching...'
+            : totalResults > 0
+              ? `Found ${totalResults} products${
+                  debouncedQuery.trim() ? ` for "${debouncedQuery.trim()}"` : ''
+                }`
+              : '0 products found'}
+        </span>
+        {totalResults > 0 && <span>Page {currentPage} of {totalPages}</span>}
+      </div>
+
+      {/* Content States */}
+      {error && <ErrorState error={error} onRetry={() => executeSearch(debouncedQuery, currentPage)} />}
+
+      {isLoading ? (
+        <LoadingState />
+      ) : products.length > 0 ? (
+        <>
+          <ProductList products={products} />
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalResults={totalResults}
+            pageSize={pageSize}
+            onPageChange={handlePageChange}
+            isLoading={isLoading}
           />
-          Examples
-        </a>
-        <a
-          href="https://turborepo.dev?utm_source=create-turbo"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to turborepo.dev →
-        </a>
-      </footer>
-    </div>
+        </>
+      ) : (
+        !error && <EmptyState query={debouncedQuery} onReset={handleClear} />
+      )}
+    </main>
   );
 }
