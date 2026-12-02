@@ -8,6 +8,7 @@ export async function fetchProductSearch(
 ): Promise<SearchProductsResponse> {
   const url = new URL(`${API_BASE_URL}/products/search`);
 
+
   if (params.q?.trim()) {
     url.searchParams.set('q', params.q.trim());
   }
